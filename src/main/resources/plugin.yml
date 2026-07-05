@@ -1,0 +1,22 @@
+name: SlimefunSkinner
+version: '${version}'
+main: au.com.addstar.slimefunskinner.SlimefunSkinnerPlugin
+api-version: '1.21'
+author: AddstarMC
+description: Retrofits Slimefun CustomModelData onto existing (pre-CMD) items so they render with the custom resource pack and stack with newly-created items.
+softdepend:
+  - Slimefun
+  - QuickShop-Hikari
+  - GriefPrevention
+
+commands:
+  slimefunskinner:
+    description: SlimefunSkinner admin command.
+    aliases: [sfskin]
+    usage: /sfskin <stats|audit|mode|source|sweep|shops|claims|reload>
+    permission: slimefunskinner.admin
+
+permissions:
+  slimefunskinner.admin:
+    description: Access to SlimefunSkinner admin commands.
+    default: op

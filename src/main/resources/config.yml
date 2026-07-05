@@ -1,0 +1,84 @@
+# SlimefunSkinner configuration.
+#
+# This plugin retrofits the correct CustomModelData (CMD) onto existing Slimefun
+# items on Survival so they render with the shared Nexo resource pack and stack
+# with newly-created (CMD-enabled) items.
+
+# dry-run = observe and log only, never mutate items (safe to run any time).
+# active  = apply the CMD to items as they are observed.
+mode: dry-run
+
+# Where CMD values come from:
+#   file - read id -> cmd from a YAML file (default: the bundled Skygrid map).
+#          Use this BEFORE go-live, while Slimefun's own item-models.yml is not
+#          yet populated, so dry-run/active have correct target values.
+#   api  - read from the running Slimefun's CustomTextureService. Use this AT/AFTER
+#          go-live so the plugin tracks any CMD changes made on the server.
+# This only chooses where VALUES come from; both sources can run in 'active' mode.
+cmd-source: file
+
+# Path to an item-models.yml for the 'file' source. Empty = use the copy bundled
+# with the plugin (the frozen Skygrid map).
+cmd-source-file: ''
+
+# Never migrate items located in these worlds (e.g. a curated spawn world).
+# Note: this is location-based. A player's own inventory is only skipped while the
+# player stands in a blacklisted world; it migrates once they leave.
+world-blacklist:
+  - survivalspawn
+
+# QuickShop safety: the passive hooks/sweeper always SKIP shop containers (mutating
+# shop stock without updating QuickShop's recorded item desyncs the shop). Shops are
+# migrated only by the dedicated '/sfskin shops' command (see quickshop-migration
+# below). Leave this true.
+skip-quickshop: true
+
+# QuickShop shop migration ('/sfskin shops') — a one-time, admin-triggered bulk pass
+# that migrates each shop's RECORDED item and its existing chest stock together
+# (both must match or the shop reads "out of stock"). Enumerating shops is cheap
+# (DB-backed), but reaching each shop's container force-loads its chunk, so this runs
+# as a throttled, time-capped job across ticks to avoid an I/O storm on the market
+# world. Honours 'mode: dry-run' (reports would-change, touches nothing). Once a shop
+# is migrated it never needs it again (any newly-inserted item is already migrated).
+quickshop-migration:
+  shops-per-tick: 5          # shops processed per tick (each may force-load a chunk)
+  per-tick-time-cap-ms: 10   # hard wall-clock cap per tick
+  interval-ticks: 2          # ticks between batches
+
+# Migrate the contents of item frames (visible-but-unopened items).
+item-frames: true
+
+# Background sweeper over ALREADY-LOADED chunks only (never force-loads cold chunks).
+#
+# The event hooks (join/open/click/held) already convert everything a PLAYER
+# touches, so the sweeper is a low-priority safety net for items no player
+# interacts with: automation-moved (hopper/cargo) legacy items, and areas you
+# pre-load yourself (e.g. flying around a base to convert it before players return).
+# Keep it slow/infrequent; re-scanning converted chunks is cheap because already-
+# correct items early-exit. Set chunk-sweep.enabled: false to rely on hooks only.
+chunk-sweep:
+  enabled: true               # false = rely on the passive hooks only
+  per-tick-budget: 50         # approx chunks' worth of work per tick (cost = ~1 per empty chunk, +1 per container, +1 per item frame; checked between chunks, so a container-heavy chunk finishes in one tick and may exceed this)
+  per-tick-time-cap-ms: 10    # hard wall-clock cap per tick; stops grabbing new chunks once exceeded, resumes next tick
+  interval-ticks: 70          # ticks between sweeper wake-ups (each wake-up does one small batch, not a full sweep)
+
+# Claim sweeper ('/sfskin claims [days]') — admin-triggered pass over GriefPrevention
+# PLAYER claims whose owner has joined recently. It enumerates claims (cheap, in-memory),
+# keeps those owned by players seen within 'recent-days', expands each claim's footprint
+# to chunk coordinates (deduped across overlapping claims), then force-loads and sweeps
+# those chunks in throttled batches. Chunks it force-loads are released afterward so they
+# age out; chunks already loaded (a player is there) are swept in place and left alone.
+# Honours 'mode: dry-run' and 'world-blacklist'. Skips QuickShop containers.
+#
+# Mass chunk loading is heavy and chunks linger after loading, so keep this slow.
+# Override the day window per-run with '/sfskin claims <days>' (0 = all player claims).
+claim-sweep:
+  enabled: true              # false = '/sfskin claims' is refused (independent of the background sweeper)
+  recent-days: 120           # only sweep claims of owners seen within this many days (0 = all)
+  chunks-per-tick: 4         # chunks force-loaded/swept per batch
+  per-tick-time-cap-ms: 10   # hard wall-clock cap per batch
+  interval-ticks: 20         # ticks between batches
+  batch-rest-ticks: 60       # EXTRA ticks to idle after a batch
+
+logging:
+  summary-interval-seconds: 600   # periodic scanned/changed/skipped counts (0 = off)

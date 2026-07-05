@@ -1,0 +1,11 @@
+# Gradle
+/.gradle/
+/build/
+
+# IDE
+/.vscode/
+/.idea/
+*.iml
+
+# Local only
+/libs/
